@@ -32,6 +32,8 @@ pub enum Op {
     SetMetadata { changes: Vec<(String, Option<String>)>, clear: bool, strip_xmp: bool },
     /// Draw text on pages.
     Stamp { items: Vec<(usize, String)>, spec: StampSpec },
+    /// Bake the centered, rotated "BETAALD" invoice stamp into every page's content stream.
+    StampBetaald,
     /// Insert blank pages before page `at` (0-based, the page count to append), each `size`
     /// points (see [`super::blank`]).
     InsertBlank { at: usize, count: usize, size: [f64; 2] },
@@ -330,6 +332,7 @@ impl Op {
             Op::Resize { pages, size, fit } => super::crop::resize(d, pages, *size, *fit).map(|_| OpResult::None),
             Op::SetMetadata { changes, clear, strip_xmp } => super::pages::set_metadata(d, changes, *clear, *strip_xmp).map(|_| OpResult::None),
             Op::Stamp { items, spec } => super::stamp::stamp(d, items, spec).map(OpResult::Boxes),
+            Op::StampBetaald => super::stamp::stamp_betaald(d).map(OpResult::Count),
             Op::InsertBlank { at, count, size } => super::blank::insert_blank(d, *at, *count, *size).map(|_| OpResult::None),
             Op::Draw { page, items } => super::draw::draw(d, *page, items).map(|_| OpResult::None),
             Op::AddText { page, item } => super::fonts::add_text(d, *page, item).map(|_| OpResult::None),

@@ -578,3 +578,93 @@ fn stamp_descent(font: StampFont, size: f64) -> f64 {
         _ => 0.207 * size,
     }
 }
+
+/// Stamp every page of `d` with the centered, 18-degree counter-clockwise semi-transparent red
+/// "BETAALD" invoice stamp, baked directly into each page's content stream (no annotation).
+/// Returns the number of pages stamped.
+pub fn stamp_betaald(d: &mut EditDoc) -> Result<usize> {
+    let page_count = d.page_count();
+    if page_count == 0 {
+        return Ok(0);
+    }
+    const TEXT: &str = "BETAALD";
+    const SIZE: f64 = 96.0;
+    const ANGLE_DEG: f64 = 18.0;
+    const PAD_X: f64 = 18.0;
+    const PAD_Y: f64 = 14.0;
+    const RADIUS: f64 = 8.0;
+    const LINE_WIDTH: f64 = 3.0;
+    const FILL_RGB: [f64; 3] = [0.80, 0.0, 0.0];
+    const FILL_ALPHA: f64 = 0.38;
+    const STROKE_RGB: [f64; 3] = [0.72, 0.0, 0.0];
+    const STROKE_ALPHA: f64 = 0.55;
+    // Quarter-circle cubic Bezier handle share for smooth rounded corners.
+    const KAPPA: f64 = 0.5522847498;
+
+    let mut font = Dict::new();
+    font.set("Type", Obj::name(b"Font"));
+    font.set("Subtype", Obj::name(b"Type1"));
+    font.set("BaseFont", Obj::name(StampFont::HelveticaBold.base()));
+    font.set("Encoding", Obj::name(b"WinAnsiEncoding"));
+    let font_id = d.add(Obj::Dict(font));
+
+    // One ExtGState sets both non-stroking (text fill) and stroking (border) alpha.
+    let mut gs = Dict::new();
+    gs.set("Type", Obj::name(b"ExtGState"));
+    gs.set("ca", super::real(FILL_ALPHA));
+    gs.set("CA", super::real(STROKE_ALPHA));
+    let gs_id = d.add(Obj::Dict(gs));
+
+    let tw = TEXT.bytes().map(|c| StampFont::HelveticaBold.width(c)).sum::<f64>() * SIZE / 1000.0;
+    let x = -tw / 2.0;
+    let y = -SIZE * 0.32;
+    let rx = x - PAD_X;
+    let ry = y - PAD_Y;
+    let rw = tw + 2.0 * PAD_X;
+    let rh = SIZE * 0.85 + PAD_Y;
+    let x0 = rx;
+    let y0 = ry;
+    let x1 = rx + rw;
+    let y1 = ry + rh;
+    let r = RADIUS;
+    let k = KAPPA * r;
+    let (sin, cos) = ANGLE_DEG.to_radians().sin_cos();
+
+    let rect_path = format!(
+        "{} {} m {} {} l {} {} {} {} {} {} c {} {} l {} {} {} {} {} {} c {} {} l {} {} {} {} {} {} c {} {} l {} {} {} {} {} {} c h S",
+        fmt(x0 + r), fmt(y0),
+        fmt(x1 - r), fmt(y0),
+        fmt(x1 - r + k), fmt(y0), fmt(x1), fmt(y0 + r - k), fmt(x1), fmt(y0 + r),
+        fmt(x1), fmt(y1 - r),
+        fmt(x1), fmt(y1 - r + k), fmt(x1 - r + k), fmt(y1), fmt(x1 - r), fmt(y1),
+        fmt(x0 + r), fmt(y1),
+        fmt(x0 + r - k), fmt(y1), fmt(x0), fmt(y1 - r + k), fmt(x0), fmt(y1 - r),
+        fmt(x0), fmt(y0 + r),
+        fmt(x0), fmt(y0 + r - k), fmt(x0 + r - k), fmt(y0), fmt(x0 + r), fmt(y0),
+    );
+
+    for p in 0..page_count {
+        d.relax(p);
+        let id = d.page(p)?;
+        let g = PageGeom::of(d, id);
+        let [mx0, my0, mx1, my1] = g.media;
+        let cx = mx0 + (mx1 - mx0) / 2.0;
+        let cy = my0 + (my1 - my0) / 2.0;
+        let mut pd = d.get_dict(id).ok_or_else(|| invalid("page object missing"))?;
+        let fname = add_resource(d, id, &mut pd, b"Font", "RdrF", font_id);
+        let gsname = add_resource(d, id, &mut pd, b"ExtGState", "RdrGS", gs_id);
+        let content = format!(
+            "q\n{} {} {} {} {} {} cm\n/{gsname} gs\n{} {} {} RG\n{} w\n{rect_path}\n{} {} {} rg\nBT\n/{fname} {} Tf\n1 0 0 1 {} {} Tm\n{} Tj\nET\nQ\n",
+            fmt(cos), fmt(sin), fmt(-sin), fmt(cos), fmt(cx), fmt(cy),
+            fmt(STROKE_RGB[0]), fmt(STROKE_RGB[1]), fmt(STROKE_RGB[2]),
+            fmt(LINE_WIDTH),
+            fmt(FILL_RGB[0]), fmt(FILL_RGB[1]), fmt(FILL_RGB[2]),
+            fmt(SIZE),
+            fmt(x), fmt(y),
+            pdf_string(TEXT.as_bytes()),
+        );
+        add_content(d, &mut pd, content.as_bytes(), false);
+        d.set(id, Obj::Dict(pd));
+    }
+    Ok(page_count)
+}

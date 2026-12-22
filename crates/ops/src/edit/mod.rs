@@ -76,7 +76,7 @@ pub use picture::PlaceOpts;
 pub use pages::{Metadata, get_metadata};
 pub use redact::{RedactImage, RedactReport};
 pub use scan::{LayerWord, ScanColour, ScanEncoding, ScanPage, scans_to_pdf};
-pub use stamp::{Anchor, HeaderFooterSlot, HeaderFooterSpec, Numbering, StampFont, StampSpec, number_labels, stamp_labels, stamp_labels_ex, unknown_macro};
+pub use stamp::{Anchor, HeaderFooterSlot, HeaderFooterSpec, Numbering, StampFont, StampSpec, number_labels, stamp_betaald, stamp_labels, stamp_labels_ex, unknown_macro};
 
 use crate::pdf::{Dict, Obj, Ref};
 use crate::util::Bytes;
