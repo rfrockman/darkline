@@ -22,4 +22,5 @@ mod policy;
 mod scan;
 mod security;
 mod signatures;
+mod stamp_betaald;
 mod text_edit;

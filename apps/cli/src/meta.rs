@@ -83,6 +83,7 @@ pub const META: &[CmdMeta] = &[
     m("viewer", "transform", true, false, &["write"]),
     m("transition", "transform", true, false, &["write"]),
     m("stamp", "transform", true, false, &["write"]),
+    m("stamp-betaald", "transform", true, false, &["write"]),
     m("number", "transform", true, false, &["write"]),
     m("link", "transform", true, false, &["write"]),
     m("certs", "transform", true, false, &["certificates", "certificate"]),

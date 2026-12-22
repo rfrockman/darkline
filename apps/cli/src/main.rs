@@ -175,6 +175,8 @@ pub enum Command {
     /// Stamp text on pages (watermark, header, footer) with position, size, colour, opacity, rotation.
     #[command(visible_alias = "watermark")]
     Stamp(cmd::stamp::StampArgs),
+    /// Bake the centered, 18-degree semi-transparent red "BETAALD" invoice stamp into every page's content stream.
+    StampBetaald(cmd::stamp::StampBetaaldArgs),
     /// Add, edit and delete links: a URI, a page here, a named destination, another file, or a named action.
     Link(cmd::annotate::LinkArgs),
     /// Add, edit and delete annotation marks: highlight, underline, strike, squiggly, note, ink, shapes, lines, polygons, carets and text boxes.
@@ -280,6 +282,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Viewer(a) => cmd::document::viewer(a, g),
         Command::Transition(a) => cmd::transition::transition(a, g),
         Command::Stamp(a) => cmd::stamp::stamp(a, g),
+        Command::StampBetaald(a) => cmd::stamp::stamp_betaald(a, g),
         Command::Number(a) => cmd::stamp::number(a, g),
         Command::Link(a) => cmd::annotate::link(a, g),
         Command::Annotate(a) => cmd::annotate::annotate(a, g),
