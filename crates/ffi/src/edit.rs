@@ -462,6 +462,7 @@ impl Session {
             Op::AddSignature { page, rect, .. } => vec![dirty(*page, *rect)],
             Op::SetAnnotRect { page, annot, rect, .. } => old(*page, *annot).into_iter().chain([dirty(*page, *rect)]).collect(),
             Op::Stamp { items, .. } => pages(items.iter().map(|(p, _)| *p).collect()),
+            Op::StampBetaald => every(),
             // The fields' widgets, wherever they are.
             Op::SetFields { values } => {
                 let all = self.fields();

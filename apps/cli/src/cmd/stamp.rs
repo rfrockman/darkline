@@ -121,8 +121,11 @@ pub struct StampArgs {
     pub files: EditFiles,
     /// The text; `{page}`, `{pages}` and `{file}` are filled in (with --annotation, `{date}`,
     /// `{name}`, `{page}` and `{pages}`; a newline starts a smaller line).
-    #[arg(long, short = 't', required_unless_present_any = ["standard", "image"])]
+    #[arg(long, short = 't', required_unless_present_any = ["standard", "image", "betaald"])]
     pub text: Option<String>,
+    /// Bake the centered, 18-degree semi-transparent red "BETAALD" invoice stamp into every page's content stream.
+    #[arg(long, conflicts_with_all = ["text", "diagonal", "annotation", "standard", "image"])]
+    pub betaald: bool,
     /// A diagonal watermark across the page centre (large, light, 45 degrees).
     #[arg(long)]
     pub diagonal: bool,
@@ -185,6 +188,9 @@ fn report_boxes(boxes: &[[f64; 4]], items: &[(usize, String)]) -> serde_json::Va
 }
 
 pub fn stamp(a: &StampArgs, g: &Global) -> Result<(), Fail> {
+    if a.betaald {
+        return run_stamp_betaald("stamp", &a.files, g);
+    }
     if a.annotation || a.standard.is_some() || a.image.is_some() {
         return stamp_annotation(a, g);
     }
@@ -276,6 +282,26 @@ fn english(s: reader_ops::edit::stamps::Standard) -> &'static str {
         Reviewed => "Reviewed",
         ForComment => "For comment",
     }
+}
+
+#[derive(Args, Debug)]
+pub struct StampBetaaldArgs {
+    #[command(flatten)]
+    pub files: EditFiles,
+}
+
+pub fn stamp_betaald(a: &StampBetaaldArgs, g: &Global) -> Result<(), Fail> {
+    run_stamp_betaald("stamp-betaald", &a.files, g)
+}
+
+fn run_stamp_betaald(cmd: &'static str, files: &EditFiles, g: &Global) -> Result<(), Fail> {
+    edit_each(cmd, files, g, |_, doc| {
+        let pages = match doc.apply(edit::Op::StampBetaald).map_err(Fail::from)? {
+            edit::OpResult::Count(n) => n,
+            _ => 0,
+        };
+        Ok((edit::SaveOptions::default(), serde_json::json!({ "stamped_pages": pages }), vec![]))
+    })
 }
 
 #[derive(Args, Debug)]

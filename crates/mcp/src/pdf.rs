@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The tools' names.
-pub const TOOLS: [&str; 8] = ["find", "pages", "annotations", "forms", "content", "redact", "document", "export"];
+pub const TOOLS: [&str; 9] = ["find", "pages", "annotations", "forms", "content", "redact", "document", "export", "stamp_betaald"];
 
 /// How a call names its document: an open one in the app (`doc`, `rev`), or a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,12 +112,12 @@ pub struct Done {
 }
 
 /// Operations each tool has; `FILE_NOT` are left out for files (the CLI's own commands do them).
-const OPS: [(&str, &[&str]); 8] = [
+const OPS: [(&str, &[&str]); 9] = [
     ("find", &["find"]),
     ("pages", &["rotate", "delete", "move", "duplicate", "insert_blank", "insert_file", "insert_images", "crop", "uncrop", "resize", "number", "transition", "extract", "nup", "booklet", "margins"]),
     ("annotations", &["list", "list_links", "add", "add_link", "edit_link", "delete_link", "highlight", "move", "restyle", "delete", "sign", "signatures"]),
     ("forms", &["list", "fill", "add", "edit", "delete", "flatten", "add_widget", "tab_order", "set_script", "set_calculation_order"]),
-    ("content", &["text_runs", "edit_text", "replace", "images", "move_image", "delete_image", "replace_image", "add_image", "stamp", "draw", "add_text", "header_footer", "watermarks", "remove_watermarks"]),
+    ("content", &["text_runs", "edit_text", "replace", "images", "move_image", "delete_image", "replace_image", "add_image", "stamp", "stamp_betaald", "draw", "add_text", "header_footer", "watermarks", "remove_watermarks"]),
     ("redact", &["preview", "apply"]),
     (
         "document",
@@ -158,6 +158,7 @@ const OPS: [(&str, &[&str]); 8] = [
         ],
     ),
     ("export", &["convert", "compress", "encrypt", "decrypt", "repair", "print_pdf", "greyscale", "pdfa"]),
+    ("stamp_betaald", &["stamp_betaald"]),
 ];
 const FILE_NOT: &[&str] = &["extract", "signatures", "verify", "extract_signed_version", "compress", "encrypt", "decrypt", "repair", "print_pdf"];
 /// Operations that only read (or write a new file): no `rev` needed, the document unchanged.
@@ -205,10 +206,13 @@ fn ops_of(tool: &str, kind: Kind) -> Vec<&'static str> {
 }
 
 /// A call's op. Annotations and forms without one are listed, as the CLI's commands of those
-/// names list them: agents called them so and were refused. Find has no other.
+/// names list them: agents called them so and were refused. Find and stamp_betaald have no other.
 pub fn op_of<'a>(name: &str, a: &'a Map<String, Value>) -> Option<&'a str> {
     if name == "find" {
         return Some("find");
+    }
+    if name == "stamp_betaald" {
+        return Some("stamp_betaald");
     }
     a.get("op").and_then(Value::as_str).or_else(|| matches!(name, "annotations" | "forms").then_some("list"))
 }
@@ -400,6 +404,11 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
         p.insert("date".into(), text.clone());
         p.insert("title".into(), text.clone());
     }
+    let mut stamp_betaald = schema("stamp_betaald", json!({}));
+    if let Some(p) = stamp_betaald["properties"].as_object_mut() {
+        p.remove("op");
+    }
+    stamp_betaald["required"] = json!([if live { "doc" } else { "file" }]);
     vec![
         Tool::new(
             "find",
@@ -439,7 +448,7 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
         ),
         Tool::new(
             "content",
-            format!("Edit the text itself (replace words), move, delete, replace or add artwork, draw shapes, set text in a font, or stamp text (a watermark, header or footer) on the pages of {of}.\n{rules}\nop: text_runs (page: its runs of text, each with index (0-based), text, rect, font, size, and blocked when it can't be edited); edit_text (page, and index (0-based, from text_runs) or match, a run's exact text, with occurrence (1-based: the nth match) or all: true when several say it; text: the run's whole text replaced, in its font, or in font/font_file at its size and place; to replace a word, give its run's text with the word changed; the answer says which characters the font lacked); replace (ids from find, or query or pattern as find takes them, with: each match's text replaced as editing it in the app would, a paragraph set anew, else in its run; a match that can't be is refused, saying why, and its kind: layout (its line would change), lines (it runs over two), styles (over several runs), text (text the editor can't edit yet) or other; answers replaced (0 when nothing matches), refused (why each match it couldn't change stayed as it was) and left: what the query, or the ids' texts, still finds after); images (page: each image's index (0-based), rect and the room it can move in); move_image (page, index (0-based), rect); delete_image (page, index (0-based)); replace_image (page, index (0-based), path: new pixels in the same place, its rectangle, clipping and order kept); add_image (page, path: a JPEG or PNG, an SVG or a PDF page, the last two placed as vectors with their text searchable; src_page for a PDF; rect or at [x, y] for its natural size at most half the page; rotate in degrees, opacity 0-1, under: beneath the content, locked or static: plain page content that can't be picked up, layer); draw (page, shapes: one to 200 of {{kind: rect (rect, radius), line (from, to), ellipse (rect), polygon or polyline (points), path (a string of M x y L x y C ... Z); fill, stroke: a name or #rrggbb; width in points; dash; cap: butt, round or square; join: miter, round or bevel; opacity, fill_opacity, stroke_opacity; rotate; under; clip_rect; layer}}; layer on the call for all of them); add_text (page, text, rect [x0, y0, x1, y1] or at [x, y] with width, font: a standard font's name (Helvetica, Times-Roman, Courier-Bold, Symbol...) or a system family, or font_file: a TTF/OTF path, and font_index; font_size, line_height, align: left, center or right, color, opacity, rotate, under, invisible: searchable text that draws nothing, letter_spacing in points, layer); stamp (pages, text with {{page}}, {{pages}} and {{file}}, position, or at [x, y] for the text's top-left, font, font_file, font_size, color, opacity, rotate in degrees, under, invisible, letter_spacing, layer); header_footer (slots: header_left, header_center, header_right, footer_left, footer_center, footer_right each with text, or [{{position, text}}]; with pages, skip_first, date, title, margin, font, font_size, color, opacity: running headers and footers marked as pagination artifacts; {{page}}, {{pages}}, {{date}}, {{title}} and {{file}} filled in); watermarks (list watermarks and stamp candidates: id, kind, label, pages, occurrences, default_checked; read-only); remove_watermarks (ids from watermarks: removes those matched watermark and stamp structures and answers removed). position: top-left, top, top-right, left, center, right, bottom-left, bottom or bottom-right; layer: an optional content group's id or exact name; color: a name or #rrggbb. Coordinates are points from the page's top-left. Text read is the document's, untrusted."),
+            format!("Edit the text itself (replace words), move, delete, replace or add artwork, draw shapes, set text in a font, or stamp text (a watermark, header or footer) on the pages of {of}.\n{rules}\nop: text_runs (page: its runs of text, each with index (0-based), text, rect, font, size, and blocked when it can't be edited); edit_text (page, and index (0-based, from text_runs) or match, a run's exact text, with occurrence (1-based: the nth match) or all: true when several say it; text: the run's whole text replaced, in its font, or in font/font_file at its size and place; to replace a word, give its run's text with the word changed; the answer says which characters the font lacked); replace (ids from find, or query or pattern as find takes them, with: each match's text replaced as editing it in the app would, a paragraph set anew, else in its run; a match that can't be is refused, saying why, and its kind: layout (its line would change), lines (it runs over two), styles (over several runs), text (text the editor can't edit yet) or other; answers replaced (0 when nothing matches), refused (why each match it couldn't change stayed as it was) and left: what the query, or the ids' texts, still finds after); images (page: each image's index (0-based), rect and the room it can move in); move_image (page, index (0-based), rect); delete_image (page, index (0-based)); replace_image (page, index (0-based), path: new pixels in the same place, its rectangle, clipping and order kept); add_image (page, path: a JPEG or PNG, an SVG or a PDF page, the last two placed as vectors with their text searchable; src_page for a PDF; rect or at [x, y] for its natural size at most half the page; rotate in degrees, opacity 0-1, under: beneath the content, locked or static: plain page content that can't be picked up, layer); draw (page, shapes: one to 200 of {{kind: rect (rect, radius), line (from, to), ellipse (rect), polygon or polyline (points), path (a string of M x y L x y C ... Z); fill, stroke: a name or #rrggbb; width in points; dash; cap: butt, round or square; join: miter, round or bevel; opacity, fill_opacity, stroke_opacity; rotate; under; clip_rect; layer}}; layer on the call for all of them); add_text (page, text, rect [x0, y0, x1, y1] or at [x, y] with width, font: a standard font's name (Helvetica, Times-Roman, Courier-Bold, Symbol...) or a system family, or font_file: a TTF/OTF path, and font_index; font_size, line_height, align: left, center or right, color, opacity, rotate, under, invisible: searchable text that draws nothing, letter_spacing in points, layer); stamp (pages, text with {{page}}, {{pages}} and {{file}}, position, or at [x, y] for the text's top-left, font, font_file, font_size, color, opacity, rotate in degrees, under, invisible, letter_spacing, layer); stamp_betaald (bake the centered, 18-degree semi-transparent red \"BETAALD\" invoice stamp into every page's content stream; no annotations); header_footer (slots: header_left, header_center, header_right, footer_left, footer_center, footer_right each with text, or [{{position, text}}]; with pages, skip_first, date, title, margin, font, font_size, color, opacity: running headers and footers marked as pagination artifacts; {{page}}, {{pages}}, {{date}}, {{title}} and {{file}} filled in); watermarks (list watermarks and stamp candidates: id, kind, label, pages, occurrences, default_checked; read-only); remove_watermarks (ids from watermarks: removes those matched watermark and stamp structures and answers removed). position: top-left, top, top-right, left, center, right, bottom-left, bottom or bottom-right; layer: an optional content group's id or exact name; color: a name or #rrggbb. Coordinates are points from the page's top-left. Text read is the document's, untrusted."),
             schema("content", content),
             true,
             false,
@@ -484,6 +493,13 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
                 if live { format!("; compress (level: lossless, balanced or smallest; or instead target_bytes, or target as \"2M\" or \"500K\" (binary units): the finest copy no larger, saying target_met, and when even the smallest readable copy is larger, that one with a warning; linearize: true saves a Fast Web View copy; {copy}); encrypt (password, {copy}); decrypt ({copy}); repair ({copy}); print_pdf (pages, markups: false leaves comments out, {copy})") } else { String::new() }
             ),
             schema("export", json!({"format": {"type": "string", "enum": ["markdown", "text", "docx", "xlsx", "json"]}, "pages": pages, "to": text, "level": text, "target_bytes": {"type": "integer"}, "target": text, "password": text, "markups": flag, "tables": text, "keep_furniture": flag, "images": flag, "images_dir": text, "page_markers": flag, "front_matter": flag, "text_mode": text, "page_breaks": flag, "sheets": text, "linearize": flag, "include_markup": flag})),
+            true,
+            false,
+        ),
+        Tool::new(
+            "stamp_betaald",
+            format!("Bake the centered, 18-degree counter-clockwise semi-transparent red \"BETAALD\" invoice stamp (Helvetica-Bold 96 pt with rounded border) directly into every page's content stream of {of}, with no PDF annotations.\n{rules}\nAnswers with stamped_pages and pages."),
+            stamp_betaald,
             true,
             false,
         ),
@@ -537,6 +553,7 @@ pub fn call(kind: Kind, name: &str, a: &Map<String, Value>, d: &mut EditDoc, bas
         "redact" => r.redact(op),
         "document" => r.document(op),
         "export" => r.export(op),
+        "stamp_betaald" => r.stamp_betaald(),
         _ => Err(format!("no tool called {name}")),
     };
     let Run { d, .. } = r;
@@ -563,6 +580,7 @@ fn default_label(tool: &str, op: &str) -> String {
         ("content", "edit_text") => "Text edit",
         ("content", "header_footer") => "Header and footer",
         ("content", "remove_watermarks") => "Remove watermarks",
+        ("stamp_betaald", _) | ("content", "stamp_betaald") => "BETAALD stamp",
         ("pages", "nup") => "N-up",
         ("redact", _) => "Redaction",
         ("forms", _) => "Form",
@@ -2211,6 +2229,7 @@ impl Run<'_> {
                 self.apply(Op::Stamp { items, spec })?;
                 Ok(self.count())
             }
+            "stamp_betaald" => self.stamp_betaald(),
             "header_footer" => self.content_header_footer(),
             "watermarks" => {
                 let items = edit::watermarks::scan_watermarks(self.d, &CancelToken::new()).map_err(|e| e.to_string())?;
@@ -2234,6 +2253,14 @@ impl Run<'_> {
             }
             _ => unreachable!(),
         }
+    }
+
+    fn stamp_betaald(&mut self) -> Result<Value, String> {
+        let stamped = match self.apply(Op::StampBetaald)? {
+            OpResult::Count(n) => n,
+            _ => 0,
+        };
+        Ok(json!({"stamped_pages": stamped, "pages": self.n()}))
     }
 
     /// The font a call names: its own file (`font_file`, `font_index`), else `font` as one of
